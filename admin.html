@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2026년 에이치엘비셀 MBO 인사평가 - 관리자 페이지</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabaseClient.js" defer></script>
+  <script src="js/auth.js" defer></script>
+  <script src="js/admin.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-mark">ADM</div>
+      <div>
+        <div class="brand-title">2026년 MBO 관리자 콘솔</div>
+        <div class="brand-subtitle">전체 점수 집계 · 시트 잠금 관리 · 계정 및 평가자 매칭 · 감사 로그</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="user-pill">
+        <strong id="admin-user-name">-</strong>
+        <span class="badge badge-admin">시스템 관리자</span>
+      </div>
+      <a href="dashboard.html" class="btn btn-ghost btn-sm">일반 대시보드로 이동</a>
+      <button type="button" id="admin-logout-btn" class="btn btn-ghost btn-sm">로그아웃</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="alert alert-info" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <span><strong>감사 추적 안내:</strong> 관리자 페이지에서 평가 점수를 조회하거나 시트/계정/매칭을 수정하면 모든 내역이 <code>audit_logs</code>에 자동 기록됩니다.</span>
+    </div>
+
+    <div class="tabs" id="admin-tabs">
+      <button type="button" class="tab-btn active" data-tab="scores">1. 전체 현황 및 최종 점수표</button>
+      <button type="button" class="tab-btn" data-tab="sheets">2. 시트 조회·수정·잠금 해제</button>
+      <button type="button" class="tab-btn" data-tab="users">3. 계정 및 평가 매칭 관리</button>
+      <button type="button" class="tab-btn" data-tab="audit">4. 감사 로그</button>
+    </div>
+
+    <!-- 탭 1: 전체 현황 및 최종 점수표 -->
+    <section id="tab-scores" class="tab-panel">
+      <div id="scores-kpi" class="stats-grid"></div>
+
+      <div class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">6개 팀 시트 현황 및 환산 점수</h2>
+            <p class="section-desc">대표이사 평가 기준 팀목표(50점) + 협업목표(20점) 및 팀장 100% 환산점수((팀+협업)/0.7)</p>
+          </div>
+          <button type="button" id="btn-refresh-scores" class="btn btn-outline btn-sm">새로고침</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>팀명</th>
+                <th>팀장 (작성자)</th>
+                <th>시트 작성</th>
+                <th>대표이사 평가</th>
+                <th class="num">팀목표 (50)</th>
+                <th class="num">협업목표 (20)</th>
+                <th class="num">팀 환산 (100)</th>
+                <th class="center">채점 진척</th>
+              </tr>
+            </thead>
+            <tbody id="team-scores-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">전사 16명 전체 최종 점수표</h2>
+            <p class="section-desc">팀원: 팀(50)+협업(20)+개인(30) / 팀장: (팀+협업)/0.7 / 겸직 정래호: 주 소속(경영기획팀) 단일 반영</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="btn-export-csv" class="btn btn-outline btn-sm">CSV 다운로드</button>
+            <button type="button" id="btn-export-xls" class="btn btn-success btn-sm">엑셀(XLS) 다운로드</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>성명</th>
+                <th>주 소속 (겸직 포함)</th>
+                <th>역할</th>
+                <th>팀시트</th>
+                <th>팀평가</th>
+                <th>개인시트</th>
+                <th>개인평가</th>
+                <th class="num">팀점수(50)</th>
+                <th class="num">협업점수(20)</th>
+                <th class="num">개인점수(30)</th>
+                <th class="num">최종 환산점수(100)</th>
+              </tr>
+            </thead>
+            <tbody id="final-scores-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 탭 2: 시트 조회·수정·잠금 해제 -->
+    <section id="tab-sheets" class="tab-panel hidden">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">전사 MBO 시트 통합 관리 (17개 시트)</h2>
+          <p class="section-desc">모든 팀/개인 시트의 목표 및 평가 점수를 직접 수정하거나, 제출 잠금을 해제(submitted → draft)할 수 있습니다.</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <select id="admin-sheet-team-filter" class="form-control" style="width:auto;">
+            <option value="all">전체 팀</option>
+          </select>
+          <select id="admin-sheet-scope-filter" class="form-control" style="width:auto;">
+            <option value="all">전체 구분</option>
+            <option value="team">팀 시트</option>
+            <option value="personal">개인 시트</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>팀명</th>
+              <th>구분</th>
+              <th>작성자(피평가자)</th>
+              <th>평가자</th>
+              <th>작성 상태</th>
+              <th>평가 상태</th>
+              <th class="center">항목/채점</th>
+              <th>관리 작업</th>
+            </tr>
+          </thead>
+          <tbody id="admin-sheets-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 탭 3: 계정 및 평가 매칭 관리 -->
+    <section id="tab-users" class="tab-panel hidden">
+      <div class="card" style="margin-bottom:22px;">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">신규 계정 생성 (Edge Function: manage-users)</h3>
+            <div class="card-meta">생성 시 초기 비밀번호는 <code>000000</code>(또는 지정 비밀번호)으로 설정되며 최초 로그인 시 변경이 강제됩니다.</div>
+          </div>
+        </div>
+        <form id="create-user-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label" for="cu-email">이메일 (ID)</label>
+              <input id="cu-email" type="email" class="form-control" required placeholder="user@hlbcell.co.kr">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="cu-name">성명</label>
+              <input id="cu-name" type="text" class="form-control" required placeholder="홍길동">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="cu-password">초기 비밀번호</label>
+              <input id="cu-password" type="text" class="form-control" value="000000" minlength="6" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="cu-team">주 소속 팀</label>
+              <select id="cu-team" class="form-control"></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="cu-role">팀 내 역할</label>
+              <select id="cu-role" class="form-control">
+                <option value="member">팀원</option>
+                <option value="leader">팀장</option>
+                <option value="none">소속 없음 (대표이사 등)</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+            <div style="display:flex;gap:18px;align-items:center;">
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+                <input type="checkbox" id="cu-is-admin"> 시스템 관리자(is_admin)
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+                <input type="checkbox" id="cu-is-ceo"> 대표이사(is_ceo)
+              </label>
+            </div>
+            <button type="submit" id="cu-submit-btn" class="btn btn-primary">신규 계정 생성</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">계정 및 소속 팀/겸직 관리</h2>
+            <p class="section-desc">소속 팀, 역할(팀장/팀원), 주 소속(is_primary), 비밀번호 초기화(000000), 계정 삭제를 관리합니다.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>성명</th>
+                <th>이메일</th>
+                <th>권한 플래그</th>
+                <th>소속 팀 / 역할 / 주 소속</th>
+                <th>비번 변경 필요</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="admin-users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">평가자 - 피평가자 수동 매칭 변경</h2>
+            <p class="section-desc">각 MBO 시트별로 지정된 평가자를 변경할 수 있습니다. 변경 즉시 해당 평가자의 대시보드에 반영됩니다.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>팀명</th>
+                <th>구분</th>
+                <th>피평가자(시트 작성자)</th>
+                <th>현재 평가자</th>
+                <th>변경할 평가자 선택</th>
+                <th>적용</th>
+              </tr>
+            </thead>
+            <tbody id="admin-matching-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 탭 4: 감사 로그 -->
+    <section id="tab-audit" class="tab-panel hidden">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">감사 로그 (audit_logs)</h2>
+          <p class="section-desc">관리자 수정, 잠금 해제, 평가 점수 조회, 계정 변경, 반려 등 모든 감사 추적을 확인합니다.</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <select id="audit-action-filter" class="form-control" style="width:auto;">
+            <option value="all">모든 행위</option>
+            <option value="ADMIN_VIEW_EVAL">관리자 평가조회</option>
+            <option value="ADMIN_UNLOCK">잠금 해제</option>
+            <option value="REJECT_SHEET">시트 반려</option>
+            <option value="ADMIN_CREATE_USER">계정 생성</option>
+            <option value="ADMIN_RESET_PASSWORD">비번 초기화</option>
+            <option value="ADMIN_DELETE_USER">계정 삭제</option>
+            <option value="INSERT">INSERT</option>
+            <option value="UPDATE">UPDATE</option>
+            <option value="DELETE">DELETE</option>
+          </select>
+          <button type="button" id="btn-refresh-audit" class="btn btn-outline btn-sm">새로고침</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>발생 시각</th>
+              <th>행위자</th>
+              <th>행위(Action)</th>
+              <th>테이블</th>
+              <th>대상 ID</th>
+              <th>상세 비교</th>
+            </tr>
+          </thead>
+          <tbody id="admin-audit-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- 관리자 시트 편집 풀스크린 모달 -->
+  <div id="admin-sheet-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-dialog modal-fullscreen">
+      <div class="modal-header">
+        <div>
+          <div class="modal-title" id="admin-sheet-modal-title">관리자 시트 편집</div>
+          <div class="modal-subtitle" id="admin-sheet-modal-subtitle"></div>
+        </div>
+        <button type="button" class="modal-close" id="admin-sheet-modal-close">&times;</button>
+      </div>
+      <div class="modal-body" id="admin-sheet-modal-body"></div>
+      <div class="modal-footer" id="admin-sheet-modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- 사용자 소속/겸직 편집 모달 -->
+  <div id="membership-modal-backdrop" class="modal-backdrop hidden" style="z-index:160;">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="mem-modal-title">소속 팀 및 권한 설정</h3>
+          <div class="modal-subtitle">겸직 시 여러 팀을 등록할 수 있으며, 주 소속(is_primary)은 반드시 1개만 지정해야 합니다.</div>
+        </div>
+        <button type="button" class="modal-close" id="mem-modal-close">&times;</button>
+      </div>
+      <div class="modal-body" id="mem-modal-body"></div>
+      <div class="modal-footer" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" id="mem-modal-cancel">닫기</button>
+        <button type="button" class="btn btn-primary" id="mem-modal-save">소속·권한 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 감사 로그 상세 JSON 모달 -->
+  <div id="audit-detail-backdrop" class="modal-backdrop hidden" style="z-index:160;">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3 class="modal-title" id="audit-detail-title">감사 로그 상세 내역</h3>
+        <button type="button" class="modal-close" id="audit-detail-close">&times;</button>
+      </div>
+      <div class="modal-body" id="audit-detail-body"></div>
+      <div class="modal-footer" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" id="audit-detail-ok">닫기</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
