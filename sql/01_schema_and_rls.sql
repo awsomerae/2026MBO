@@ -1340,3 +1340,9 @@ GRANT EXECUTE ON FUNCTION public.get_max_achievement_rate() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.reject_mbo_sheet(uuid, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_unlock_sheet(uuid, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_log_eval_view(uuid, text) TO authenticated;
+
+-- Edge Function 및 초기 시드 스크립트(service_role) 권한 보장
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO service_role;

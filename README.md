@@ -64,16 +64,16 @@ Supabase 대시보드 → **Authentication** 메뉴에서 아래 항목을 먼�
 > **보안 주의:** `SUPABASE_SERVICE_ROLE_KEY`는 절대 HTML/JS 프론트엔드 파일에 넣지 마세요. 로컬 터미널 환경변수로만 전달합니다.
 
 1. Supabase 대시보드 → **Project Settings → API Keys**에서 **`service_role`** 키(또는 Secret key)를 확인합니다.
-2. Node.js 18 이상(현재 환경 Node v24 설치 확인)에서 아래처럼 환경변수를 설정해 실행합니다.
-   - `ADMIN_INITIAL_PASSWORD`: 관리자 정래호 님의 신규 초기 비밀번호 (엑셀의 기존 `rhksflwk`는 폐기됨)
-   - `MOON_SOYOON_EMAIL`: QC팀 문소윤 님의 실제 이메일 (`eyha@hlbcell.co.kr`과 중복되지 않는 고유 이메일)
+2. Node.js 18 이상(현재 환경 Node v24 설치 확인)에서 아래처럼 실행합니다.
+   - `ADMIN_INITIAL_PASSWORD`: 관리자 정래호 님 초기 비밀번호 (기본값 `rhksflwkfh` 반영 완료, 엑셀 구 비밀번호 `rhksflwk` 폐기)
+   - `MOON_SOYOON_EMAIL`: QC팀 문소윤 님 실제 이메일 (기본값 `symoon@hlbcell.co.kr` 반영 완료)
 
 ```powershell
-# PowerShell 실행 예시
+# PowerShell 실행 예시 (SQL Editor가 아닌 PC 터미널에서 실행)
 $env:SUPABASE_URL="https://sglwzqcdvwhbecrhmaax.supabase.co"
 $env:SUPABASE_SERVICE_ROLE_KEY="여기에_service_role_키_입력"
-$env:ADMIN_INITIAL_PASSWORD="관리자_신규_비밀번호_입력"
-$env:MOON_SOYOON_EMAIL="문소윤_실제_이메일_입력"
+$env:ADMIN_INITIAL_PASSWORD="rhksflwkfh"
+$env:MOON_SOYOON_EMAIL="symoon@hlbcell.co.kr"
 
 node scripts/seed_users.mjs
 ```
@@ -85,11 +85,10 @@ node scripts/seed_users.mjs
 
 ### Step 4. 2026년 MBO 초기 데이터 적재 (`sql/02_seed_data.sql`)
 
-1. [`sql/02_seed_data.sql`](sql/02_seed_data.sql) 파일을 열고 23번째 줄의 플레이스홀더를 수정합니다:
+1. [`sql/02_seed_data.sql`](sql/02_seed_data.sql) 23번째 줄의 `v_moon_email`이 `'symoon@hlbcell.co.kr'`로 설정되어 있는지 확인합니다.
    ```sql
-   v_moon_email text := '[문소윤_실제_이메일_입력]';
+   v_moon_email text := 'symoon@hlbcell.co.kr';
    ```
-   → `scripts/seed_users.mjs` 실행 시 입력했던 문소윤 님의 실제 이메일로 변경합니다.
 2. Supabase 대시보드 → **SQL Editor**에 전체 SQL을 붙여넣고 **Run** 합니다.
 3. 적재 완료 메시지 확인:
    `2026년 MBO 초기 시드 데이터 적재가 완료되었습니다 (6개 팀, 17개 소속, 17개 시트).`

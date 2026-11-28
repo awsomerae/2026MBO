@@ -3,9 +3,9 @@
 -- 02_seed_data.sql (정제된 초기 데이터 적재 스크립트)
 --
 -- [실행 전 필수 확인]
--- 1. 먼저 scripts/seed_users.mjs 를 실행하여 auth.users 및 profiles 16명 계정을 생성하세요.
--- 2. 아래 v_moon_email 변수 값('[문소윤_실제_이메일_입력]')을 문소윤 님의 실제 이메일로 변경한 뒤 실행하세요.
---    (반드시 scripts/seed_users.mjs 실행 시 입력한 문소윤 이메일과 동일해야 합니다.)
+-- 1. 먼저 PC 터미널에서 scripts/seed_users.mjs 를 실행하여 auth.users 및 profiles 16명 계정을 생성하세요.
+-- 2. 아래 v_moon_email 값은 문소윤 님의 실제 이메일('symoon@hlbcell.co.kr')로 설정되어 있습니다.
+--    (scripts/seed_users.mjs 실행 시 사용한 문소윤 이메일과 동일해야 합니다.)
 --
 -- [적용된 엑셀 데이터 정제 규칙]
 -- 1. 평가 제외 시트(개발전략팀, 숨김 MBO sheet) 배제 / 6개 평가 대상 팀만 적재
@@ -20,7 +20,7 @@
 
 DO $$
 DECLARE
-  v_moon_email text := '[문소윤_실제_이메일_입력]';
+  v_moon_email text := 'symoon@hlbcell.co.kr';
   v_ceo_id uuid;
   v_team_id uuid;
   v_owner_id uuid;
@@ -28,8 +28,8 @@ DECLARE
   v_sheet_id uuid;
   v_missing_profiles text;
 BEGIN
-  IF v_moon_email = '[문소윤_실제_이메일_입력]' OR length(trim(v_moon_email)) = 0 OR position('@' in v_moon_email) = 0 THEN
-    RAISE EXCEPTION '실행 전 02_seed_data.sql 상단의 v_moon_email 값을 문소윤 님의 실제 이메일로 수정해 주세요.';
+  IF v_moon_email = '[문소윤_실제_이메일_입력]' OR length(trim(v_moon_email)) = 0 OR position('@' in v_moon_email) = 0 OR position('[' in v_moon_email) > 0 OR position(']' in v_moon_email) > 0 THEN
+    RAISE EXCEPTION '실행 전 02_seed_data.sql 상단의 v_moon_email 값을 대괄호 없는 문소윤 님의 실제 이메일로 수정해 주세요.';
   END IF;
 
   -- 초기 대량 적재 중 감사 로그 노이즈 방지

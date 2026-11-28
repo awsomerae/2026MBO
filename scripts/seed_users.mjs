@@ -7,19 +7,19 @@
  * 사용법 (PowerShell):
  *   $env:SUPABASE_URL="https://sglwzqcdvwhbecrhmaax.supabase.co"
  *   $env:SUPABASE_SERVICE_ROLE_KEY="<Supabase Service Role Key>"
- *   $env:ADMIN_INITIAL_PASSWORD="<관리자 정래호 초기 비밀번호>"
- *   $env:MOON_SOYOON_EMAIL="<문소윤 실제 이메일>"
+ *   $env:ADMIN_INITIAL_PASSWORD="rhksflwkfh"   # (선택: 기본값 rhksflwkfh)
+ *   $env:MOON_SOYOON_EMAIL="symoon@hlbcell.co.kr"   # (선택: 기본값 symoon@hlbcell.co.kr)
  *   node scripts/seed_users.mjs
  */
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://sglwzqcdvwhbecrhmaax.supabase.co').replace(/\/+$/, '');
-const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
 // [보안/정제 규칙 적용]
-// - 기초 시트 2행 관리자 구 비밀번호(rhksflwk) 제거 -> [관리자_신규_비밀번호] 변수화
-// - 기초 시트 18행 문소윤 중복 이메일(eyha@hlbcell.co.kr) -> [문소윤_실제_이메일_입력] 플레이스홀더 분리
-const ADMIN_INITIAL_PASSWORD = process.env.ADMIN_INITIAL_PASSWORD || '[관리자_신규_비밀번호]';
-const MOON_SOYOON_EMAIL = (process.env.MOON_SOYOON_EMAIL || '[문소윤_실제_이메일_입력]').trim().toLowerCase();
+// - 기초 시트 2행 관리자 구 비밀번호(rhksflwk) 제거 -> 확정 관리자 비밀번호(rhksflwkfh) 적용 (환경변수로 재지정 가능)
+// - 기초 시트 18행 문소윤 중복 이메일(eyha@hlbcell.co.kr) -> 실제 이메일(symoon@hlbcell.co.kr)로 분리
+const ADMIN_INITIAL_PASSWORD = process.env.ADMIN_INITIAL_PASSWORD || 'rhksflwkfh';
+const MOON_SOYOON_EMAIL = (process.env.MOON_SOYOON_EMAIL || 'symoon@hlbcell.co.kr').trim().toLowerCase();
 const DEFAULT_USER_PASSWORD = '000000';
 
 const SEED_USERS = [
@@ -176,12 +176,16 @@ function validateConfig() {
   const errors = [];
   if (!SERVICE_ROLE_KEY) {
     errors.push('SUPABASE_SERVICE_ROLE_KEY 환경변수가 비어 있습니다.');
+  } else if (SERVICE_ROLE_KEY.startsWith('sb_publishable_')) {
+    errors.push('Publishable Key(sb_publishable_...)가 입력되었습니다. Supabase Project Settings → API Keys에서 Secret Key(sb_secret_...) 또는 Legacy service_role 키(eyJ...)를 입력해 주세요.');
+  } else if (/여기에_|[<>]/.test(SERVICE_ROLE_KEY) || !/^[\x21-\x7E]+$/.test(SERVICE_ROLE_KEY)) {
+    errors.push('SUPABASE_SERVICE_ROLE_KEY에 예시 문구 또는 잘못된 문자가 포함되어 있습니다. 실제 Secret/service_role 키를 입력해 주세요.');
   }
   if (!ADMIN_INITIAL_PASSWORD || ADMIN_INITIAL_PASSWORD === '[관리자_신규_비밀번호]' || ADMIN_INITIAL_PASSWORD.length < 6) {
     errors.push('ADMIN_INITIAL_PASSWORD 환경변수를 6자 이상의 실제 관리자 비밀번호로 지정해 주세요.');
   }
-  if (!MOON_SOYOON_EMAIL || MOON_SOYOON_EMAIL === '[문소윤_실제_이메일_입력]'.toLowerCase() || !MOON_SOYOON_EMAIL.includes('@')) {
-    errors.push('MOON_SOYOON_EMAIL 환경변수를 문소윤 님의 실제 이메일로 지정해 주세요.');
+  if (!MOON_SOYOON_EMAIL || MOON_SOYOON_EMAIL === '[문소윤_실제_이메일_입력]'.toLowerCase() || !MOON_SOYOON_EMAIL.includes('@') || /[\[\]\s]/.test(MOON_SOYOON_EMAIL)) {
+    errors.push('MOON_SOYOON_EMAIL 환경변수를 대괄호 없는 문소윤 님의 실제 이메일로 지정해 주세요.');
   }
   if (MOON_SOYOON_EMAIL === 'eyha@hlbcell.co.kr') {
     errors.push('문소윤 님의 이메일이 하은영 팀장(eyha@hlbcell.co.kr)과 중복됩니다. 실제 이메일을 입력해 주세요.');
@@ -196,19 +200,30 @@ function validateConfig() {
   if (errors.length > 0) {
     console.error('\n[설정 오류] 아래 항목을 확인 후 다시 실행하세요:');
     for (const err of errors) console.error(' -', err);
-    process.exit(1);
+    process.exitCode = 1;
+    return false;
   }
+  return true;
+}
+
+function buildAuthHeaders(extraHeaders = {}) {
+  const headers = {
+    apikey: SERVICE_ROLE_KEY,
+    'Content-Type': 'application/json',
+    ...extraHeaders,
+  };
+  // 신형 Secret Key(sb_secret_...)는 JWT가 아니므로 Authorization: Bearer 로 보내지 않고 apikey 헤더만 사용합니다.
+  // 구형 JWT service_role 키(eyJ...)는 Authorization: Bearer 도 함께 전송합니다.
+  if (!SERVICE_ROLE_KEY.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${SERVICE_ROLE_KEY}`;
+  }
+  return headers;
 }
 
 async function apiFetch(path, options = {}) {
   const res = await fetch(`${SUPABASE_URL}${path}`, {
     ...options,
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
+    headers: buildAuthHeaders(options.headers || {}),
   });
   const text = await res.text();
   let data = null;
@@ -226,7 +241,11 @@ async function listAllAuthUsers() {
   while (true) {
     const res = await apiFetch(`/auth/v1/admin/users?page=${page}&per_page=200`);
     if (!res.ok) {
-      throw new Error(`기존 사용자 목록 조회 실패 (${res.status}): ${JSON.stringify(res.data)}`);
+      const keyPrefix = SERVICE_ROLE_KEY.slice(0, 12) + '...';
+      const hint = res.status === 401
+        ? `\n   [확인] 현재 키 접두사(${keyPrefix})가 올바른 Secret Key(sb_secret_...) 또는 Legacy service_role(eyJ...) 키인지 확인해 주세요.`
+        : '';
+      throw new Error(`기존 사용자 목록 조회 실패 (${res.status}): ${JSON.stringify(res.data)}${hint}`);
     }
     const users = res.data?.users || [];
     for (const u of users) {
@@ -239,7 +258,7 @@ async function listAllAuthUsers() {
 }
 
 async function main() {
-  validateConfig();
+  if (!validateConfig()) return;
   console.log(`대상 Supabase 프로젝트: ${SUPABASE_URL}`);
   console.log(`총 ${SEED_USERS.length}명 계정 생성/동기화를 시작합니다...\n`);
 
@@ -298,5 +317,5 @@ async function main() {
 
 main().catch((err) => {
   console.error('\n[실패]', err.message || err);
-  process.exit(1);
+  process.exitCode = 1;
 });
