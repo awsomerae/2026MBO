@@ -841,6 +841,93 @@ table.data-table tbody tr:hover {
   background: #f0f9ff;
 }
 
+/* ---------- 1~5점 평가 기준 안내 및 평점 버튼 ---------- */
+.criteria-card {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-bottom: 14px;
+}
+
+.criteria-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.criteria-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px 12px;
+}
+
+.criteria-item {
+  font-size: 12px;
+  color: #1e3a8a;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid #dbeafe;
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+
+.criteria-item strong {
+  color: var(--navy);
+  margin-right: 4px;
+}
+
+.grade-selector {
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+
+.grade-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  font-family: inherit;
+}
+
+.grade-btn:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.grade-btn.active {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(15, 41, 66, 0.25);
+}
+
+.grade-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.grade-desc-hint {
+  font-size: 11px;
+  color: #1e40af;
+  margin-top: 5px;
+  text-align: center;
+  line-height: 1.35;
+}
+
 .score-display {
   font-size: 14px;
   font-weight: 800;
