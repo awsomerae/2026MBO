@@ -9,9 +9,12 @@
   const {
     sb,
     EVAL_YEAR,
+    EVAL_SCORE_CRITERIA,
     escapeHtml,
     round2,
     round4,
+    calcReflectedScore,
+    renderEvalCriteriaCardHtml,
     formatScore,
     formatDateTime,
     sheetStatusBadge,
@@ -298,7 +301,7 @@
     const [sheetsRes, itemsRes, evalsRes] = await Promise.all([
       sb.from('mbo_sheets').select('*').eq('eval_year', EVAL_YEAR),
       sb.from('mbo_items').select('id, sheet_id'),
-      sb.from('mbo_evaluations').select('id, sheet_id, eval_status, achievement_rate'),
+      sb.from('mbo_evaluations').select('id, sheet_id, eval_status, eval_grade'),
     ]);
 
     if (sheetsRes.error) {
@@ -323,7 +326,7 @@
         const totalItems = itemCountMap.get(s.id) || 0;
         const evalRows = evalsMap.get(s.id) || [];
         const submittedEval = evalRows.filter((e) => e.eval_status === 'submitted').length;
-        const scoredEval = evalRows.filter((e) => e.achievement_rate !== null && e.achievement_rate !== undefined).length;
+        const scoredEval = evalRows.filter((e) => e.eval_grade !== null && e.eval_grade !== undefined).length;
         let evalStatus = 'not_started';
         if (evalRows.length > 0) {
           evalStatus = totalItems > 0 && submittedEval === totalItems ? 'submitted' : 'draft';
@@ -453,12 +456,13 @@
       return {
         ...it,
         weight: Number(it.weight || 0),
+        self_achievement_pct:
+          it.self_achievement_rate !== null && it.self_achievement_rate !== undefined
+            ? String(round2(Number(it.self_achievement_rate) * 100))
+            : '',
         _eval: {
           existsInDb: Boolean(ev),
-          achievement_pct:
-            ev && ev.achievement_rate !== null && ev.achievement_rate !== undefined
-              ? String(round2(Number(ev.achievement_rate) * 100))
-              : '',
+          eval_grade: ev?.eval_grade ?? null,
           comment: ev?.evaluator_comment || '',
           eval_status: ev?.eval_status || 'draft',
         },
@@ -551,11 +555,14 @@
           .map((item, idx) => {
             const rowIdx = items.indexOf(item);
             const wPct = round2((Number(item.weight) || 0) * 100);
-            const achNum = item._eval.achievement_pct === '' ? null : Number(item._eval.achievement_pct);
-            const previewScore =
-              achNum === null || Number.isNaN(achNum)
-                ? '-'
-                : round2(Number(item.weight) * (achNum / 100) * 100).toFixed(2);
+            const reflected = calcReflectedScore(item.weight, item._eval.eval_grade);
+            const previewScore = reflected === null ? '-' : reflected.toFixed(2);
+            const gradeOptions = [
+              `<option value="" ${item._eval.eval_grade === null || item._eval.eval_grade === undefined ? 'selected' : ''}>미평가</option>`,
+              ...EVAL_SCORE_CRITERIA.map(
+                (c) => `<option value="${c.grade}" ${Number(item._eval.eval_grade) === c.grade ? 'selected' : ''}>${c.label} - ${escapeHtml(c.desc)}</option>`,
+              ),
+            ].join('');
 
             return `
               <tr>
@@ -577,8 +584,11 @@
                 <td>
                   <input type="number" class="mbo-input-num" data-adm-field="weight_pct" data-idx="${rowIdx}" min="0" max="100" step="0.01" value="${wPct}">
                 </td>
+                <td>
+                  <input type="number" class="mbo-input-num" data-adm-field="self_achievement_pct" data-idx="${rowIdx}" min="0" max="${maxPct}" step="0.1" value="${escapeHtml(item.self_achievement_pct)}" placeholder="0~${maxPct}">
+                </td>
                 <td class="eval-col-bg">
-                  <input type="number" class="mbo-input-num" data-adm-eval="pct" data-idx="${rowIdx}" min="0" max="${maxPct}" step="0.1" value="${escapeHtml(item._eval.achievement_pct)}" placeholder="미평가">
+                  <select class="form-control" data-adm-eval="grade" data-idx="${rowIdx}" style="font-size:12px;">${gradeOptions}</select>
                 </td>
                 <td class="eval-col-bg">
                   <div class="score-display" data-adm-score="${rowIdx}">${previewScore}</div>
@@ -610,13 +620,14 @@
                 <thead>
                   <tr>
                     <th style="width:46px;">No</th>
-                    <th style="width:18%;">목표</th>
-                    <th style="width:19%;">달성계획</th>
-                    <th style="width:21%;">달성현황 (전/후반기)</th>
+                    <th style="width:16%;">목표</th>
+                    <th style="width:17%;">달성계획</th>
+                    <th style="width:19%;">달성현황 (전/후반기)</th>
                     <th style="width:82px;">가중치(%)</th>
-                    <th class="eval-col-bg" style="width:88px;">달성도(%)</th>
-                    <th class="eval-col-bg" style="width:80px;">점수</th>
-                    <th class="eval-col-bg" style="width:15%;">비고/의견</th>
+                    <th style="width:84px;">달성도(%)</th>
+                    <th class="eval-col-bg" style="width:165px;">평가점수(1~5점)</th>
+                    <th class="eval-col-bg" style="width:78px;">반영점수</th>
+                    <th class="eval-col-bg" style="width:14%;">비고/의견</th>
                     <th style="width:62px;">삭제</th>
                   </tr>
                 </thead>
@@ -628,7 +639,7 @@
       })
       .join('');
 
-    bodyEl.innerHTML = statusControls + sectionsHtml;
+    bodyEl.innerHTML = statusControls + renderEvalCriteriaCardHtml() + sectionsHtml;
 
     bodyEl.querySelectorAll('[data-adm-field]').forEach((el) => {
       el.addEventListener('input', () => {
@@ -648,12 +659,10 @@
               p.textContent = `가중치 합계: ${round2(sum * 100)}% / ${round2(cat.targetWeight * 100)}% ${ok ? '✓ 일치' : '⚠ 불일치'}`;
             }
           }
-          const ach = items[idx]._eval.achievement_pct;
+          const reflected = calcReflectedScore(items[idx].weight, items[idx]._eval.eval_grade);
           const scEl = bodyEl.querySelector(`[data-adm-score="${idx}"]`);
           if (scEl) {
-            scEl.textContent = ach === '' || Number.isNaN(Number(ach))
-              ? '-'
-              : round2(items[idx].weight * (Number(ach) / 100) * 100).toFixed(2);
+            scEl.textContent = reflected === null ? '-' : reflected.toFixed(2);
           }
         } else {
           items[idx][f] = el.value;
@@ -662,16 +671,16 @@
     });
 
     bodyEl.querySelectorAll('[data-adm-eval]').forEach((el) => {
-      el.addEventListener('input', () => {
+      const evt = el.getAttribute('data-adm-eval') === 'grade' ? 'change' : 'input';
+      el.addEventListener(evt, () => {
         const idx = Number(el.getAttribute('data-idx'));
         const k = el.getAttribute('data-adm-eval');
-        if (k === 'pct') {
-          items[idx]._eval.achievement_pct = el.value;
+        if (k === 'grade') {
+          items[idx]._eval.eval_grade = el.value === '' ? null : Number(el.value);
+          const reflected = calcReflectedScore(items[idx].weight, items[idx]._eval.eval_grade);
           const scEl = bodyEl.querySelector(`[data-adm-score="${idx}"]`);
           if (scEl) {
-            scEl.textContent = el.value === '' || Number.isNaN(Number(el.value))
-              ? '-'
-              : round2(items[idx].weight * (Number(el.value) / 100) * 100).toFixed(2);
+            scEl.textContent = reflected === null ? '-' : reflected.toFixed(2);
           }
         } else {
           items[idx]._eval.comment = el.value;
@@ -692,7 +701,8 @@
           h1_result: '',
           h2_result: '',
           weight: 0,
-          _eval: { existsInDb: false, achievement_pct: '', comment: '', eval_status: 'draft' },
+          self_achievement_pct: '',
+          _eval: { existsInDb: false, eval_grade: null, comment: '', eval_status: 'draft' },
         });
         renderAdminModalBody();
       });
@@ -751,18 +761,31 @@
     }
 
     for (const it of items) {
-      const pctStr = String(it._eval.achievement_pct ?? '').trim();
-      if (pctStr !== '') {
-        const num = Number(pctStr);
+      const selfPctStr = String(it.self_achievement_pct ?? '').trim();
+      if (selfPctStr !== '') {
+        const num = Number(selfPctStr);
         if (Number.isNaN(num) || num < 0 || num > maxPct) {
           showToast(`달성도는 0% ~ ${maxPct}% 범위여야 합니다.`, 'error');
           return;
         }
+      }
+      const g = it._eval.eval_grade;
+      if (g !== null && g !== undefined) {
+        const num = Number(g);
+        if (!Number.isInteger(num) || num < 1 || num > 5) {
+          showToast('평가점수는 1점 ~ 5점 정수만 입력할 수 있습니다.', 'error');
+          return;
+        }
       } else if (nextEvalStatus === 'submitted') {
-        showToast('평가완료(submitted) 상태로 저장하려면 모든 항목의 달성도를 입력해야 합니다.', 'error');
+        showToast('평가완료(submitted) 상태로 저장하려면 모든 항목의 평가점수(1~5점)를 선택해야 합니다.', 'error');
         return;
       }
     }
+
+    const toSelfAchRate = (it) => {
+      const s = String(it.self_achievement_pct ?? '').trim();
+      return s === '' ? null : round4(Number(s) / 100);
+    };
 
     try {
       // 잠금된 시트를 수정해야 할 수도 있으므로 먼저 draft로 내린 뒤 항목/상태 재적용
@@ -788,6 +811,7 @@
           h1_result: it.h1_result,
           h2_result: it.h2_result,
           weight: round4(it.weight),
+          self_achievement_rate: toSelfAchRate(it),
         }));
         const { error: upErr } = await sb.from('mbo_items').upsert(payload, { onConflict: 'id' });
         if (upErr) throw upErr;
@@ -805,6 +829,7 @@
           h1_result: it.h1_result,
           h2_result: it.h2_result,
           weight: round4(it.weight),
+          self_achievement_rate: toSelfAchRate(it),
         }));
         const { data: inserted, error: insErr } = await sb.from('mbo_items').insert(payload).select();
         if (insErr) throw insErr;
@@ -825,21 +850,18 @@
         .filter(
           (it) =>
             it._eval.existsInDb ||
-            String(it._eval.achievement_pct ?? '').trim() !== '' ||
+            (it._eval.eval_grade !== null && it._eval.eval_grade !== undefined) ||
             String(it._eval.comment || '').trim() !== '' ||
             nextEvalStatus === 'submitted',
         )
-        .map((it) => {
-          const pctStr = String(it._eval.achievement_pct ?? '').trim();
-          return {
-            item_id: it.id,
-            sheet_id: sheet.id,
-            evaluator_id: sheet.evaluator_id,
-            achievement_rate: pctStr === '' ? null : round4(Number(pctStr) / 100),
-            evaluator_comment: it._eval.comment || '',
-            eval_status: nextEvalStatus,
-          };
-        });
+        .map((it) => ({
+          item_id: it.id,
+          sheet_id: sheet.id,
+          evaluator_id: sheet.evaluator_id,
+          eval_grade: it._eval.eval_grade === null || it._eval.eval_grade === undefined ? null : Number(it._eval.eval_grade),
+          evaluator_comment: it._eval.comment || '',
+          eval_status: nextEvalStatus,
+        }));
 
       if (evalPayload.length > 0) {
         const { error: evErr } = await sb

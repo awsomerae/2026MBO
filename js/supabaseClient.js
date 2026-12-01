@@ -13,6 +13,44 @@
   const DEFAULT_MAX_ACHIEVEMENT_RATE = 1.00;
   const EVAL_YEAR = 2026;
 
+  // 평가점수(1~5점) 부여기준
+  const EVAL_SCORE_CRITERIA = [
+    { grade: 1, label: '1점', desc: '노력이 부족하고 달성도가 낮다.' },
+    { grade: 2, label: '2점', desc: '노력하였으나 달성도가 낮다.' },
+    { grade: 3, label: '3점', desc: '달성을 위해 노력하였으며 납득가능한 수준으로 달성하였다.' },
+    { grade: 4, label: '4점', desc: '노력과 달성수준이 우수하다' },
+    { grade: 5, label: '5점', desc: '노력하여 목표를 완벽히 달성 하였거나 초과 달성하였다.' },
+  ];
+
+  // 반영점수 산출: 가중치(0~1) * (평가점수 / 5) * 100 = weight * evalGrade * 20
+  // 예: 가중치 10%(0.10) * 5점 -> 10.00점
+  function calcReflectedScore(weightDecimal, evalGrade) {
+    if (evalGrade === null || evalGrade === undefined || evalGrade === '') return null;
+    const g = Number(evalGrade);
+    const w = Number(weightDecimal);
+    if (Number.isNaN(g) || Number.isNaN(w)) return null;
+    return round2(w * g * 20);
+  }
+
+  function getGradeCriterion(grade) {
+    return EVAL_SCORE_CRITERIA.find((c) => c.grade === Number(grade)) || null;
+  }
+
+  function renderEvalCriteriaCardHtml() {
+    const items = EVAL_SCORE_CRITERIA.map(
+      (c) => `<div class="criteria-item"><strong>${c.label}</strong> ${escapeHtml(c.desc)}</div>`,
+    ).join('');
+    return `
+      <div class="criteria-card">
+        <div class="criteria-title">
+          <span>평가점수(1~5점) 부여 기준</span>
+          <span style="font-size:12px;font-weight:500;color:#475569;">반영점수 = 가중치(%) × (평가점수 ÷ 5) · 예: 가중치 10% × 5점 = 10.00점</span>
+        </div>
+        <div class="criteria-grid">${items}</div>
+      </div>
+    `;
+  }
+
   if (!window.supabase || typeof window.supabase.createClient !== 'function') {
     console.error('Supabase JS v2 SDK가 로드되지 않았습니다.');
   }
@@ -217,10 +255,14 @@
     SUPABASE_PUBLISHABLE_KEY,
     DEFAULT_MAX_ACHIEVEMENT_RATE,
     EVAL_YEAR,
+    EVAL_SCORE_CRITERIA,
     sb,
     escapeHtml,
     round2,
     round4,
+    calcReflectedScore,
+    getGradeCriterion,
+    renderEvalCriteriaCardHtml,
     formatScore,
     formatPercent,
     formatDateTime,
